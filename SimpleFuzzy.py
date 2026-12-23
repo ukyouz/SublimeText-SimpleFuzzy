@@ -1,11 +1,64 @@
 import sublime
 import sublime_plugin
 import threading
+import codecs
 import os
 import re
 import subprocess
 
 log_enable = False
+
+# Sublime Text reports its own display names for encodings (the names shown in
+# the status bar), not Python codec names. Map them to Python codecs before
+# passing them to Python and fall back to UTF-8 for names Python does not know.
+SUBLIME_ENCODINGS = {
+    'UTF-8': 'utf-8',
+    'UTF-8 with BOM': 'utf-8-sig',
+    'UTF-16 LE': 'utf-16-le',
+    'UTF-16 BE': 'utf-16-be',
+    'UTF-16 LE with BOM': 'utf-16',
+    'UTF-16 BE with BOM': 'utf-16',
+    'Western (Windows 1252)': 'cp1252',
+    'Western (ISO 8859-1)': 'iso-8859-1',
+    'Western (ISO 8859-3)': 'iso-8859-3',
+    'Western (ISO 8859-15)': 'iso-8859-15',
+    'Western (Mac Roman)': 'mac_roman',
+    'DOS (CP 437)': 'cp437',
+    'Greek (ISO 8859-7)': 'iso-8859-7',
+    'Greek (Windows 1253)': 'cp1253',
+    'Turkish (Windows 1254)': 'cp1254',
+    'Hebrew (Windows 1255)': 'cp1255',
+    'Arabic (Windows 1256)': 'cp1256',
+    'Arabic (ISO 8859-6)': 'iso-8859-6',
+    'Baltic (Windows 1257)': 'cp1257',
+    'Baltic (ISO 8859-4)': 'iso-8859-4',
+    'Central European (Windows 1250)': 'cp1250',
+    'Central European (ISO 8859-2)': 'iso-8859-2',
+    'Cyrillic (Windows 1251)': 'cp1251',
+    'Cyrillic (KOI8-R)': 'koi8-r',
+    'Cyrillic (KOI8-U)': 'koi8-u',
+    'Cyrillic (ISO 8859-5)': 'iso-8859-5',
+    'Cyrillic (Windows 866)': 'cp866',
+    'Thai (Windows 874)': 'cp874',
+    'Thai (ISO 8859-11)': 'iso-8859-11',
+    'Japanese (Shift JIS)': 'shift_jis',
+    'Japanese (EUC-JP)': 'euc_jp',
+    'Japanese (ISO 2022-JP)': 'iso2022_jp',
+    'Chinese (Simplified, GBK)': 'gbk',
+    'Chinese (Traditional, Big5)': 'big5',
+    'Korean (EUC-KR)': 'euc_kr',
+}
+
+def _python_encoding(name):
+    if not name or name in ('Undefined', 'Hexadecimal'):
+        return 'utf-8'
+    if name in SUBLIME_ENCODINGS:
+        return SUBLIME_ENCODINGS[name]
+    try:
+        codecs.lookup(name)
+        return name
+    except LookupError:
+        return 'utf-8'
 
 def debug_log(string):
     if log_enable:
@@ -136,7 +189,7 @@ class FolderLineInputHandler(sublime_plugin.ListInputHandler):
             (f for f in folders if f in (self.view.file_name() or '')),
             folders[0]
         )
-        encoding = self.view.encoding() if self.view.encoding() != 'Undefined' else 'UTF-8'
+        encoding = _python_encoding(self.view.encoding())
         debug_log('fuzzy project in: %s with Encoding=%s'%(active_folder, encoding))
         file_list = self._list_files(active_folder, encoding)
         threads = []
