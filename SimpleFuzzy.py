@@ -82,7 +82,10 @@ class EditorLineInputHandler(sublime_plugin.ListInputHandler):
         return "Search content line..."
 
     def list_items(self):
-        regions = self.view.find_all('.+\n')
+        # view.lines() returns every line region, including the last line
+        # when the file has no trailing newline (find_all('.+\\n') drops it,
+        # which left small files with 0-1 items and no last line).
+        regions = self.view.lines(sublime.Region(0, self.view.size()))
         lines = [self.view.substr(region).strip().replace('\t', '') for region in regions]
         positions = [r.begin() for r in regions]
         return [
@@ -252,7 +255,7 @@ class FolderLineInputHandler(sublime_plugin.ListInputHandler):
         elif len(user_pref_cmd):
             chk_cmd = user_pref_chk
             file_list = _ls_dir(chk_cmd, user_pref_cmd)
-        
+
         for cmd in ('rg', 'git', 'built-in'):
             if len(file_list):
                  break
@@ -266,7 +269,10 @@ class FolderLineInputHandler(sublime_plugin.ListInputHandler):
     def _grep_view_lines(self, folder, view):
         filename = view.file_name()
         rel_filename = filename.replace(folder, '')
-        regions = view.find_all('.*\n')
+        # view.lines() returns every line region (including the last line
+        # when the file has no trailing newline), in order, so enumerate()
+        # still yields the real line numbers.
+        regions = view.lines(sublime.Region(0, view.size()))
         lines = [
             (line_no + 1, view.substr(region).strip().replace('\t', ''))
             for line_no, region in enumerate(regions)
@@ -286,7 +292,7 @@ class FuzzyActiveProjectCommand(sublime_plugin.WindowCommand):
         line = file_lines[1]
         view = self.window.open_file(file)
         _await_view_goto_line(view, line)
-        
+
     def input(self, args):
         if "file_lines" not in args:
             return FolderLineInputHandler(self.window)
